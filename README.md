@@ -6,6 +6,7 @@ A web-based tool to visualize your Claude conversations as a browsable tree diag
 <img width="1512" height="982" alt="Screenshot 2025-08-22 at 18 03 08" src="https://github.com/user-attachments/assets/2c5e0e30-c100-4045-bd7e-efa7e0c0181c" />
 
 Here's a video showing search within the conversation:
+
 https://github.com/user-attachments/assets/91b505ef-a1b0-46d5-a4e8-c61f69ce1efa
 
 
