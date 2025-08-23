@@ -362,6 +362,12 @@
             box-shadow: 0 0 0 3px rgba(255, 152, 0, 0.3);
         }
         
+        .react-flow__node.selected {
+            border-color: #e91e63;
+            box-shadow: 0 0 0 4px rgba(233, 30, 99, 0.4);
+            z-index: 10;
+        }
+        
         .node-content {
             padding: 12px 16px;
             width: 300px;
@@ -794,8 +800,10 @@
             const [searchResults, setSearchResults] = useState([]);
             const [selectedResult, setSelectedResult] = useState(null);
             const [selectedMessage, setSelectedMessage] = useState(null);
+            const [selectedNodeId, setSelectedNodeId] = useState(null);
             const [nodes, setNodes, onNodesChange] = useNodesState([]);
             const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+            const [navigationMap, setNavigationMap] = useState(null);
             const [searchIndex, setSearchIndex] = useState(null);
             const [refreshTrigger, setRefreshTrigger] = useState(0);
             const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -873,6 +881,56 @@
                     }
                 };
                 reader.readAsText(file);
+            }, []);
+
+            // Build navigation map for keyboard navigation
+            const buildNavigationMap = useCallback((conversation) => {
+                if (!conversation?.chat_messages) {
+                    return null;
+                }
+
+                const messages = conversation.chat_messages;
+                const messageMap = new Map();
+                const parentMap = new Map(); // nodeId -> parentId
+                const childrenMap = new Map(); // nodeId -> [childIds]
+                const siblingsMap = new Map(); // nodeId -> [siblingIds]
+
+                // Build message relationships
+                messages.forEach(msg => {
+                    messageMap.set(msg.uuid, msg);
+                    childrenMap.set(msg.uuid, []);
+                });
+
+                // Build parent-child relationships
+                messages.forEach(msg => {
+                    const parentId = msg.parent_message_uuid || msg.parent_uuid || msg.parent;
+                    if (parentId && messageMap.has(parentId)) {
+                        parentMap.set(msg.uuid, parentId);
+                        childrenMap.get(parentId).push(msg.uuid);
+                    }
+                });
+
+                // Build siblings map
+                messages.forEach(msg => {
+                    const parentId = parentMap.get(msg.uuid);
+                    if (parentId) {
+                        const siblings = childrenMap.get(parentId).filter(id => id !== msg.uuid);
+                        siblingsMap.set(msg.uuid, siblings);
+                    } else {
+                        // Root nodes - find other root nodes as siblings
+                        const rootNodes = messages.filter(m => {
+                            const pId = m.parent_message_uuid || m.parent_uuid || m.parent;
+                            return !pId || !messageMap.has(pId);
+                        }).map(m => m.uuid).filter(id => id !== msg.uuid);
+                        siblingsMap.set(msg.uuid, rootNodes);
+                    }
+                });
+
+                return {
+                    parentMap,
+                    childrenMap,
+                    siblingsMap
+                };
             }, []);
 
             const buildTreeData = useCallback((conversation) => {
@@ -1010,7 +1068,7 @@
 
                 // Fallback to simple positioning if dagre is not available
                 return { nodes, edges };
-            }, []);
+            }, [buildNavigationMap]);
 
             const buildSearchIndex = useCallback((conversations) => {
                 const searchIdx = {};
@@ -1079,9 +1137,11 @@
                 if (selectedConversation) {
                     console.log('Building tree for:', selectedConversation.name);
                     const { nodes: newNodes, edges: newEdges } = buildTreeData(selectedConversation);
+                    const navMap = buildNavigationMap(selectedConversation);
                     console.log('Generated nodes:', newNodes.length, 'edges:', newEdges.length);
                     setNodes(newNodes);
                     setEdges(newEdges);
+                    setNavigationMap(navMap);
                     
                     // Auto-focus on the tree after a short delay to ensure nodes are rendered
                     setTimeout(() => {
@@ -1090,7 +1150,19 @@
                         }
                     }, 100);
                 }
-            }, [selectedConversation, buildTreeData]);
+            }, [selectedConversation, buildTreeData, buildNavigationMap]);
+            
+            // Auto-select first node when conversation changes and no node is selected
+            useEffect(() => {
+                if (selectedConversation && !selectedNodeId && nodes.length > 0 && navigationMap) {
+                    const rootNodes = nodes.filter(n => !navigationMap.parentMap.has(n.id));
+                    if (rootNodes.length > 0) {
+                        const firstRoot = rootNodes[0];
+                        setSelectedNodeId(firstRoot.id);
+                        setSelectedMessage(firstRoot.data.fullMessage);
+                    }
+                }
+            }, [selectedConversation, selectedNodeId, nodes, navigationMap]);
 
             const performSearch = useCallback((query) => {
                 if (!searchIndex || !query.trim()) {
@@ -1098,7 +1170,9 @@
                     setSelectedResult(null);
                     setNodes(prev => prev.map(node => ({
                         ...node,
-                        className: `react-flow__node ${node.data.sender}`
+                        className: `react-flow__node ${node.data.sender} ${
+                            node.id === selectedNodeId ? 'selected' : ''
+                        }`.trim()
                     })));
                     return;
                 }
@@ -1131,9 +1205,11 @@
                 setNodes(prev => prev.map(node => ({
                     ...node,
                     className: `react-flow__node ${node.data.sender} ${
+                        node.id === selectedNodeId ? 'selected' : ''
+                    } ${
                         highlightedNodes.has(node.id) ? 'highlighted' : 
                         results.length > 0 ? 'dimmed' : ''
-                    }`
+                    }`.trim()
                 })));
             }, [searchIndex]);
 
@@ -1151,8 +1227,33 @@
                 return () => clearTimeout(debounceTimer);
             }, [searchQuery, performSearch]);
 
+            // Update node styling when selectedNodeId changes
+            useEffect(() => {
+                if (nodes.length > 0) {
+                    setNodes(prev => prev.map(node => {
+                        const isSelected = node.id === selectedNodeId;
+                        const currentClasses = node.className || '';
+                        const baseClasses = `react-flow__node ${node.data.sender}`;
+                        
+                        // Preserve other classes but update selected state
+                        let updatedClasses = currentClasses
+                            .replace(/react-flow__node\s+\w+\s*/, '') // Remove base classes
+                            .replace(/\bselected\b/g, '') // Remove old selected class
+                            .trim();
+                        
+                        const newClasses = `${baseClasses} ${isSelected ? 'selected' : ''} ${updatedClasses}`.trim();
+                        
+                        return {
+                            ...node,
+                            className: newClasses
+                        };
+                    }));
+                }
+            }, [selectedNodeId, setNodes]);
+
             const handleNodeClick = useCallback((event, node) => {
                 setSelectedMessage(node.data.fullMessage);
+                setSelectedNodeId(node.id);
             }, []);
 
             const focusOnNode = useCallback((nodeId) => {
@@ -1172,6 +1273,7 @@
                 setSelectedResult(index);
                 const result = searchResults[index];
                 setSelectedMessage(searchIndex[result.uuid]);
+                setSelectedNodeId(result.uuid);
                 
                 // Check if this node is in the current conversation
                 const nodeExists = nodes.some(node => node.id === result.uuid);
@@ -1188,10 +1290,122 @@
                     if (conversation && conversation !== selectedConversation) {
                         setSelectedConversation(conversation);
                         // Focus will happen automatically when the conversation loads
-                        setTimeout(() => focusOnNode(result.uuid), 200);
+                        setTimeout(() => {
+                            setSelectedNodeId(result.uuid);
+                            focusOnNode(result.uuid);
+                        }, 200);
                     }
                 }
             }, [sortedConversations, selectedConversation, focusOnNode]);
+
+            // Navigate to a specific node and update selected state
+            const navigateToNode = useCallback((nodeId) => {
+                if (!nodeId || !nodes.find(n => n.id === nodeId)) return;
+                
+                setSelectedNodeId(nodeId);
+                
+                // Find the full message for this node
+                const node = nodes.find(n => n.id === nodeId);
+                if (node) {
+                    setSelectedMessage(node.data.fullMessage);
+                    focusOnNode(nodeId);
+                }
+            }, [nodes, focusOnNode]);
+
+            // Handle keyboard navigation
+            const handleNavigationKeyDown = useCallback((event) => {
+                if (!selectedNodeId || !navigationMap) return false;
+                
+                const { parentMap, childrenMap, siblingsMap } = navigationMap;
+                
+                switch (event.key) {
+                    case 'ArrowUp': {
+                        // Navigate to parent
+                        const parentId = parentMap.get(selectedNodeId);
+                        if (parentId) {
+                            navigateToNode(parentId);
+                            return true;
+                        }
+                        break;
+                    }
+                    case 'ArrowDown': {
+                        // Navigate to first child
+                        const children = childrenMap.get(selectedNodeId) || [];
+                        if (children.length > 0) {
+                            navigateToNode(children[0]);
+                            return true;
+                        }
+                        break;
+                    }
+                    case 'ArrowLeft': {
+                        // Navigate to previous sibling
+                        const siblings = siblingsMap.get(selectedNodeId) || [];
+                        const currentIndex = siblings.findIndex(id => {
+                            // Find current node's position among siblings
+                            const parentId = parentMap.get(selectedNodeId);
+                            if (parentId) {
+                                const allChildren = childrenMap.get(parentId) || [];
+                                const myIndex = allChildren.indexOf(selectedNodeId);
+                                return allChildren.indexOf(id) < myIndex;
+                            } else {
+                                // For root nodes, compare with other root nodes
+                                return nodes.findIndex(n => n.id === id) < nodes.findIndex(n => n.id === selectedNodeId);
+                            }
+                        });
+                        
+                        // Find the rightmost sibling that comes before current node
+                        let prevSibling = null;
+                        const parentId = parentMap.get(selectedNodeId);
+                        if (parentId) {
+                            const allChildren = childrenMap.get(parentId) || [];
+                            const myIndex = allChildren.indexOf(selectedNodeId);
+                            if (myIndex > 0) {
+                                prevSibling = allChildren[myIndex - 1];
+                            }
+                        } else {
+                            // For root nodes
+                            const rootNodes = nodes.filter(n => !parentMap.has(n.id)).map(n => n.id);
+                            const myIndex = rootNodes.indexOf(selectedNodeId);
+                            if (myIndex > 0) {
+                                prevSibling = rootNodes[myIndex - 1];
+                            }
+                        }
+                        
+                        if (prevSibling) {
+                            navigateToNode(prevSibling);
+                            return true;
+                        }
+                        break;
+                    }
+                    case 'ArrowRight': {
+                        // Navigate to next sibling
+                        const parentId = parentMap.get(selectedNodeId);
+                        let nextSibling = null;
+                        
+                        if (parentId) {
+                            const allChildren = childrenMap.get(parentId) || [];
+                            const myIndex = allChildren.indexOf(selectedNodeId);
+                            if (myIndex < allChildren.length - 1) {
+                                nextSibling = allChildren[myIndex + 1];
+                            }
+                        } else {
+                            // For root nodes
+                            const rootNodes = nodes.filter(n => !parentMap.has(n.id)).map(n => n.id);
+                            const myIndex = rootNodes.indexOf(selectedNodeId);
+                            if (myIndex < rootNodes.length - 1) {
+                                nextSibling = rootNodes[myIndex + 1];
+                            }
+                        }
+                        
+                        if (nextSibling) {
+                            navigateToNode(nextSibling);
+                            return true;
+                        }
+                        break;
+                    }
+                }
+                return false;
+            }, [selectedNodeId, navigationMap, navigateToNode, nodes]);
 
             const handleKeyDown = useCallback((event) => {
                 // Don't trigger shortcuts if user is typing in an input field
@@ -1208,8 +1422,13 @@
                 } else if (event.key === 'N' && searchResults.length > 0 && !isTypingInInput) {
                     event.preventDefault();
                     setSelectedResult(prev => (prev - 1 + searchResults.length) % searchResults.length);
+                } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key) && !isTypingInInput) {
+                    // Handle navigation keys
+                    if (handleNavigationKeyDown(event)) {
+                        event.preventDefault();
+                    }
                 }
-            }, [searchResults.length]);
+            }, [searchResults.length, handleNavigationKeyDown]);
 
             useEffect(() => {
                 window.addEventListener('keydown', handleKeyDown);
