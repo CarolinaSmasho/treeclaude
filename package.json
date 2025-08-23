@@ -1,0 +1,16 @@
+{
+  "name": "claude-tree-scraper",
+  "version": "1.0.0",
+  "description": "Scrape Claude conversations with full tree structure",
+  "main": "scraper.js",
+  "scripts": {
+    "scrape": "node scraper.js",
+    "start": "node scraper.js"
+  },
+  "dependencies": {},
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "author": "",
+  "license": "MIT"
+}

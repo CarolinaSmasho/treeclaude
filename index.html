@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Chat Tree Visualizer</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/reactflow@11.10.4/dist/umd/index.js"></script>
+    <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/reactflow@11.10.4/dist/style.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        .header {
+            background: white;
+            border-bottom: 1px solid #e0e0e0;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .file-input {
+            padding: 8px 12px;
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+        
+        .file-input:hover {
+            border-color: #007acc;
+        }
+        
+        .search-container {
+            flex: 1;
+            position: relative;
+        }
+        
+        .search-input {
+            width: 100%;
+            padding: 12px 16px;
+            font-size: 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        
+        .search-input:focus {
+            border-color: #007acc;
+        }
+        
+        .search-stats {
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #666;
+            font-size: 14px;
+            pointer-events: none;
+        }
+        
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .conversation-list {
+            width: 300px;
+            background: white;
+            border-right: 1px solid #e0e0e0;
+            overflow-y: auto;
+        }
+
+        .conversation-item {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .conversation-item:hover {
+            background: #f8f8f8;
+        }
+
+        .conversation-item.selected {
+            background: #e6f3ff;
+            border-left: 4px solid #007acc;
+        }
+
+        .conversation-name {
+            font-weight: 500;
+            margin-bottom: 4px;
+            color: #333;
+        }
+
+        .conversation-meta {
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .tree-container {
+            flex: 1;
+            position: relative;
+            background: white;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .sidebar {
+            width: 400px;
+            background: white;
+            border-left: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .search-results {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+        
+        .search-result {
+            padding: 12px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        .search-result:hover {
+            background: #f0f8ff;
+        }
+        
+        .search-result.active {
+            background: #e6f3ff;
+            border-color: #007acc;
+        }
+        
+        .result-sender {
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 4px;
+        }
+        
+        .result-sender.human {
+            color: #0066cc;
+        }
+        
+        .result-sender.assistant {
+            color: #008800;
+        }
+        
+        .result-text {
+            color: #666;
+            line-height: 1.4;
+        }
+        
+        .highlight {
+            background: #ffeb3b;
+            padding: 1px 2px;
+            border-radius: 2px;
+        }
+        
+        .message-details {
+            border-top: 1px solid #e0e0e0;
+            padding: 16px;
+            background: #fafafa;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .empty-state {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #666;
+            text-align: center;
+            font-size: 18px;
+        }
+        
+        .react-flow__node {
+            border-radius: 8px;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        
+        .react-flow__node.human {
+            background: #e3f2fd;
+            border-color: #2196f3;
+        }
+        
+        .react-flow__node.assistant {
+            background: #e8f5e8;
+            border-color: #4caf50;
+        }
+        
+        .react-flow__node.dimmed {
+            opacity: 0.3;
+        }
+        
+        .react-flow__node.highlighted {
+            border-color: #ff9800;
+            box-shadow: 0 0 0 3px rgba(255, 152, 0, 0.3);
+        }
+        
+        .node-content {
+            padding: 8px 12px;
+            max-width: 200px;
+            word-wrap: break-word;
+        }
+        
+        .node-sender {
+            font-weight: bold;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+        
+        .node-text {
+            font-size: 14px;
+            line-height: 1.3;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        console.log('React:', typeof React);
+        console.log('ReactDOM:', typeof ReactDOM);
+        console.log('ReactFlow:', typeof window.ReactFlow);
+        console.log('dagre:', typeof dagre);
+        
+        if (!React || !ReactDOM || !window.ReactFlow) {
+            document.getElementById('root').innerHTML = 'Error: Failed to load dependencies. Check console for details.';
+        }
+        
+        const { useState, useCallback, useEffect, useMemo, useRef } = React;
+        const { ReactFlow, Background, Controls, MiniMap, useNodesState, useEdgesState, Handle, Position } = window.ReactFlow;
+
+        // Custom Node Component
+        function MessageNode({ data }) {
+            return React.createElement('div', {
+                className: 'node-content',
+                style: {
+                    padding: '8px 12px',
+                    maxWidth: '200px',
+                    wordWrap: 'break-word',
+                    border: `2px solid ${data.sender === 'human' ? '#2196f3' : '#4caf50'}`,
+                    backgroundColor: data.sender === 'human' ? '#e3f2fd' : '#e8f5e8',
+                    borderRadius: '8px',
+                    position: 'relative'
+                }
+            }, [
+                React.createElement(Handle, {
+                    key: 'target-handle',
+                    type: 'target',
+                    position: Position.Top,
+                    style: { background: '#555' }
+                }),
+                React.createElement('div', {
+                    key: 'sender',
+                    className: 'node-sender',
+                    style: {
+                        fontWeight: 'bold',
+                        fontSize: '12px',
+                        marginBottom: '4px',
+                        color: data.sender === 'human' ? '#1976d2' : '#388e3c'
+                    }
+                }, data.sender === 'human' ? 'You' : 'Claude'),
+                React.createElement('div', {
+                    key: 'text',
+                    className: 'node-text',
+                    style: {
+                        fontSize: '14px',
+                        lineHeight: '1.3'
+                    }
+                }, data.label),
+                React.createElement(Handle, {
+                    key: 'source-handle',
+                    type: 'source',
+                    position: Position.Bottom,
+                    style: { background: '#555' }
+                })
+            ]);
+        }
+
+        const nodeTypes = {
+            messageNode: MessageNode
+        };
+
+        function ChatTreeVisualizer() {
+            const [jsonData, setJsonData] = useState(null);
+            const [sortedConversations, setSortedConversations] = useState([]);
+            const [selectedConversation, setSelectedConversation] = useState(null);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [searchResults, setSearchResults] = useState([]);
+            const [selectedResult, setSelectedResult] = useState(null);
+            const [selectedMessage, setSelectedMessage] = useState(null);
+            const [nodes, setNodes, onNodesChange] = useNodesState([]);
+            const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+            const [searchIndex, setSearchIndex] = useState(null);
+            const searchInputRef = useRef(null);
+
+            const handleFileUpload = useCallback((event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        setJsonData(data);
+                        console.log('Loaded chat data:', data);
+                    } catch (error) {
+                        alert('Error parsing JSON file: ' + error.message);
+                    }
+                };
+                reader.readAsText(file);
+            }, []);
+
+            const buildTreeData = useCallback((conversation) => {
+                if (!conversation?.chat_messages) {
+                    return { nodes: [], edges: [] };
+                }
+
+                const messages = conversation.chat_messages;
+                const messageMap = new Map();
+                const children = new Map();
+
+                // Build message relationships
+                messages.forEach(msg => {
+                    messageMap.set(msg.uuid, msg);
+                    if (!children.has(msg.uuid)) {
+                        children.set(msg.uuid, []);
+                    }
+                });
+
+                // Build parent-child relationships
+                messages.forEach(msg => {
+                    const parentId = msg.parent_message_uuid || msg.parent_uuid || msg.parent;
+                    if (parentId && messageMap.has(parentId)) {
+                        if (!children.has(parentId)) {
+                            children.set(parentId, []);
+                        }
+                        children.get(parentId).push(msg.uuid);
+                    }
+                });
+
+                // Find root messages (no parent)
+                const rootMessages = messages.filter(msg => {
+                    const parentId = msg.parent_message_uuid || msg.parent_uuid || msg.parent;
+                    return !parentId || !messageMap.has(parentId);
+                });
+
+                // Build nodes and edges first
+                const nodes = [];
+                const edges = [];
+                const visited = new Set();
+
+                function addNodesAndEdges(message) {
+                    if (visited.has(message.uuid)) return;
+                    visited.add(message.uuid);
+
+                    // Extract text from the correct location
+                    let messageText = message.text || '';
+                    if (!messageText && message.content && message.content[0] && message.content[0].text) {
+                        messageText = message.content[0].text;
+                    }
+
+                    const truncatedText = messageText.slice(0, 100) + 
+                        (messageText.length > 100 ? '...' : '');
+
+                    nodes.push({
+                        id: message.uuid,
+                        position: { x: 0, y: 0 }, // Will be set by dagre
+                        data: { 
+                            label: truncatedText,
+                            sender: message.sender,
+                            fullMessage: message,
+                            conversation: conversation.name || 'Untitled'
+                        },
+                        type: 'messageNode'
+                    });
+
+                    const childMessages = children.get(message.uuid) || [];
+                    childMessages.forEach(childId => {
+                        const childMessage = messageMap.get(childId);
+                        if (childMessage) {
+                            edges.push({
+                                id: `${message.uuid}-${childId}`,
+                                source: message.uuid,
+                                target: childId,
+                                type: 'default',
+                                animated: false
+                            });
+
+                            addNodesAndEdges(childMessage);
+                        }
+                    });
+                }
+
+                // Add all nodes and edges
+                rootMessages.forEach(root => addNodesAndEdges(root));
+
+                // Use dagre for layout
+                if (typeof dagre !== 'undefined') {
+                    const g = new dagre.graphlib.Graph();
+                    g.setGraph({ 
+                        rankdir: 'TB',
+                        nodesep: 50,
+                        ranksep: 100,
+                        marginx: 20,
+                        marginy: 20
+                    });
+                    g.setDefaultEdgeLabel(() => ({}));
+
+                    // Add nodes to dagre
+                    nodes.forEach(node => {
+                        g.setNode(node.id, { 
+                            width: 220, 
+                            height: 80 
+                        });
+                    });
+
+                    // Add edges to dagre
+                    edges.forEach(edge => {
+                        g.setEdge(edge.source, edge.target);
+                    });
+
+                    // Calculate layout
+                    dagre.layout(g);
+
+                    // Apply positions from dagre
+                    const layoutedNodes = nodes.map(node => {
+                        const dagreNode = g.node(node.id);
+                        return {
+                            ...node,
+                            position: {
+                                x: dagreNode.x - 110, // Center the node
+                                y: dagreNode.y - 40
+                            }
+                        };
+                    });
+
+                    return { nodes: layoutedNodes, edges };
+                }
+
+                // Fallback to simple positioning if dagre is not available
+                return { nodes, edges };
+            }, []);
+
+            const buildSearchIndex = useCallback((conversations) => {
+                const searchIdx = {};
+                
+                conversations.forEach((conversation, convIndex) => {
+                    const messages = conversation.chat_messages || [];
+                    
+                    messages.forEach(msg => {
+                        // Extract text from the correct location
+                        let messageText = msg.text || '';
+                        if (!messageText && msg.content && msg.content[0] && msg.content[0].text) {
+                            messageText = msg.content[0].text;
+                        }
+                        
+                        searchIdx[msg.uuid] = {
+                            text: messageText,
+                            sender: msg.sender,
+                            created_at: msg.created_at,
+                            conversation: conversation.name || `Conversation ${convIndex + 1}`,
+                            conversationUuid: conversation.uuid
+                        };
+                    });
+                });
+
+                return searchIdx;
+            }, []);
+
+            const sortConversationsByLatest = useCallback((conversations) => {
+                return [...conversations].sort((a, b) => {
+                    const getLatestTimestamp = (conv) => {
+                        if (!conv.chat_messages || conv.chat_messages.length === 0) return new Date(0);
+                        
+                        const timestamps = conv.chat_messages
+                            .map(msg => new Date(msg.created_at || msg.updated_at || 0))
+                            .filter(date => !isNaN(date.getTime()));
+                        
+                        return timestamps.length > 0 ? Math.max(...timestamps) : new Date(0);
+                    };
+                    
+                    return getLatestTimestamp(b) - getLatestTimestamp(a);
+                });
+            }, []);
+
+            useEffect(() => {
+                if (jsonData) {
+                    console.log('Processing JSON data:', jsonData.length, 'conversations');
+                    const sorted = sortConversationsByLatest(jsonData);
+                    setSortedConversations(sorted);
+                    const searchIndex = buildSearchIndex(sorted);
+                    setSearchIndex(searchIndex);
+                    
+                    // Auto-select first conversation (now the most recent)
+                    if (sorted.length > 0) {
+                        setSelectedConversation(sorted[0]);
+                    }
+                    
+                    setTimeout(() => {
+                        if (searchInputRef.current) {
+                            searchInputRef.current.focus();
+                        }
+                    }, 100);
+                }
+            }, [jsonData, buildSearchIndex, sortConversationsByLatest]);
+
+            useEffect(() => {
+                if (selectedConversation) {
+                    console.log('Building tree for:', selectedConversation.name);
+                    const { nodes: newNodes, edges: newEdges } = buildTreeData(selectedConversation);
+                    console.log('Generated nodes:', newNodes.length, 'edges:', newEdges.length);
+                    setNodes(newNodes);
+                    setEdges(newEdges);
+                }
+            }, [selectedConversation, buildTreeData]);
+
+            const performSearch = useCallback((query) => {
+                if (!searchIndex || !query.trim()) {
+                    setSearchResults([]);
+                    setSelectedResult(null);
+                    setNodes(prev => prev.map(node => ({
+                        ...node,
+                        className: `react-flow__node ${node.data.sender}`
+                    })));
+                    return;
+                }
+
+                const results = [];
+                const highlightedNodes = new Set();
+                const searchTerm = query.toLowerCase();
+
+                Object.entries(searchIndex).forEach(([uuid, msgData]) => {
+                    const text = msgData.text.toLowerCase();
+                    if (text.includes(searchTerm)) {
+                        results.push({
+                            uuid,
+                            sender: msgData.sender,
+                            text: msgData.text,
+                            created_at: msgData.created_at,
+                            conversation: msgData.conversation,
+                            highlightedText: highlightText(msgData.text, searchTerm)
+                        });
+                        highlightedNodes.add(uuid);
+                    }
+                });
+
+                setSearchResults(results);
+                if (results.length > 0) {
+                    setSelectedResult(0);
+                }
+
+                setNodes(prev => prev.map(node => ({
+                    ...node,
+                    className: `react-flow__node ${node.data.sender} ${
+                        highlightedNodes.has(node.id) ? 'highlighted' : 
+                        results.length > 0 ? 'dimmed' : ''
+                    }`
+                })));
+            }, [searchIndex]);
+
+            const highlightText = useCallback((text, searchTerm) => {
+                if (!searchTerm) return text;
+                const regex = new RegExp(`(${searchTerm})`, 'gi');
+                return text.replace(regex, '<span class="highlight">$1</span>');
+            }, []);
+
+            useEffect(() => {
+                const debounceTimer = setTimeout(() => {
+                    performSearch(searchQuery);
+                }, 150);
+
+                return () => clearTimeout(debounceTimer);
+            }, [searchQuery, performSearch]);
+
+            const handleNodeClick = useCallback((event, node) => {
+                setSelectedMessage(node.data.fullMessage);
+            }, []);
+
+            const handleSearchResultClick = useCallback((index) => {
+                setSelectedResult(index);
+                const result = searchResults[index];
+                setSelectedMessage(searchIndex[result.uuid]);
+                
+                // Jump to the conversation containing this result
+                if (sortedConversations && result.conversationUuid) {
+                    const conversation = sortedConversations.find(conv => conv.uuid === result.conversationUuid);
+                    if (conversation && conversation !== selectedConversation) {
+                        setSelectedConversation(conversation);
+                    }
+                }
+            }, [searchResults, searchIndex, sortedConversations, selectedConversation]);
+
+            const handleKeyDown = useCallback((event) => {
+                // Don't trigger shortcuts if user is typing in an input field
+                const isTypingInInput = event.target.tagName === 'INPUT' || event.target.isContentEditable;
+                
+                if (event.key === '/') {
+                    event.preventDefault();
+                    if (searchInputRef.current) {
+                        searchInputRef.current.focus();
+                    }
+                } else if (event.key === 'n' && searchResults.length > 0 && !isTypingInInput) {
+                    event.preventDefault();
+                    setSelectedResult(prev => (prev + 1) % searchResults.length);
+                } else if (event.key === 'N' && searchResults.length > 0 && !isTypingInInput) {
+                    event.preventDefault();
+                    setSelectedResult(prev => (prev - 1 + searchResults.length) % searchResults.length);
+                }
+            }, [searchResults.length]);
+
+            useEffect(() => {
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [handleKeyDown]);
+
+            return (
+                <div className="app">
+                    <div className="header">
+                        <div className="file-input">
+                            <input 
+                                type="file" 
+                                accept=".json"
+                                onChange={handleFileUpload}
+                                style={{ display: 'none' }}
+                                id="file-upload"
+                            />
+                            <label htmlFor="file-upload" style={{ cursor: 'pointer' }}>
+                                Choose Claude Export JSON
+                            </label>
+                        </div>
+                        
+                        {jsonData && (
+                            <div className="search-container">
+                                <input
+                                    ref={searchInputRef}
+                                    type="text"
+                                    placeholder="Search conversations... (press '/' to focus)"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="search-input"
+                                />
+                                {searchResults.length > 0 && (
+                                    <div className="search-stats">
+                                        {searchResults.length} matches
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="main-content">
+                        {sortedConversations.length > 0 && (
+                            <div className="conversation-list">
+                                <div style={{ padding: '16px', borderBottom: '1px solid #e0e0e0', fontWeight: 'bold' }}>
+                                    Conversations ({sortedConversations.length})
+                                </div>
+                                {sortedConversations.map((conversation) => (
+                                    <div
+                                        key={conversation.uuid}
+                                        className={`conversation-item ${selectedConversation?.uuid === conversation.uuid ? 'selected' : ''}`}
+                                        onClick={() => setSelectedConversation(conversation)}
+                                    >
+                                        <div className="conversation-name">
+                                            {conversation.name || 'Untitled'}
+                                        </div>
+                                        <div className="conversation-meta">
+                                            {conversation.chat_messages?.length || 0} messages
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="tree-container">
+                            {jsonData ? (
+                                <ReactFlow
+                                    nodes={nodes}
+                                    edges={edges}
+                                    nodeTypes={nodeTypes}
+                                    onNodesChange={onNodesChange}
+                                    onEdgesChange={onEdgesChange}
+                                    onNodeClick={handleNodeClick}
+                                    fitView
+                                    fitViewOptions={{ padding: 0.2 }}
+                                    attributionPosition="bottom-left"
+                                    style={{ width: '100%', height: '100%' }}
+                                >
+                                    <Background />
+                                    <Controls />
+                                    <MiniMap />
+                                </ReactFlow>
+                            ) : (
+                                <div className="empty-state">
+                                    Load a Claude chat export JSON file to visualize the conversation tree
+                                </div>
+                            )}
+                        </div>
+
+                        {jsonData && (
+                            <div className="sidebar">
+                                <div className="search-results">
+                                    {searchResults.length > 0 ? (
+                                        searchResults.map((result, index) => (
+                                            <div
+                                                key={result.uuid}
+                                                className={`search-result ${index === selectedResult ? 'active' : ''}`}
+                                                onClick={() => handleSearchResultClick(index)}
+                                            >
+                                                <div className={`result-sender ${result.sender}`}>
+                                                    {result.sender === 'human' ? 'You' : 'Claude'}
+                                                    {result.conversation && (
+                                                        <span style={{ 
+                                                            fontWeight: 'normal', 
+                                                            fontSize: '11px', 
+                                                            marginLeft: '8px',
+                                                            color: '#888'
+                                                        }}>
+                                                            in {result.conversation}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div 
+                                                    className="result-text"
+                                                    dangerouslySetInnerHTML={{ 
+                                                        __html: result.highlightedText.slice(0, 200) + 
+                                                                (result.text.length > 200 ? '...' : '')
+                                                    }}
+                                                />
+                                            </div>
+                                        ))
+                                    ) : searchQuery ? (
+                                        <div style={{ color: '#666', textAlign: 'center', marginTop: '40px' }}>
+                                            No matches found for "{searchQuery}"
+                                        </div>
+                                    ) : (
+                                        <div style={{ color: '#666', textAlign: 'center', marginTop: '40px' }}>
+                                            Start typing to search conversations
+                                        </div>
+                                    )}
+                                </div>
+
+                                {selectedMessage && (
+                                    <div className="message-details">
+                                        <div className={`result-sender ${selectedMessage.sender}`}>
+                                            {selectedMessage.sender === 'human' ? 'You' : 'Claude'}
+                                        </div>
+                                        <div style={{ marginTop: '8px', lineHeight: '1.5' }}>
+                                            {(() => {
+                                                const msg = selectedMessage.fullMessage || selectedMessage;
+                                                let text = msg.text || '';
+                                                if (!text && msg.content && msg.content[0] && msg.content[0].text) {
+                                                    text = msg.content[0].text;
+                                                }
+                                                return text;
+                                            })()}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<ChatTreeVisualizer />, document.getElementById('root'));
+    </script>
+</body>
+</html>

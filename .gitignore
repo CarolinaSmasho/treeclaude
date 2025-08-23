@@ -1,0 +1,38 @@
+# Environment and sensitive files (legacy from scraper version)
+.env
+*.log
+
+# JSON data files
+*.json
+claude_conversations_*.json
+conversations_*.json
+
+# Node modules and dependencies  
+node_modules/
+npm-debug.log*
+yarn-error.log
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+thumbs.db
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Output and temporary files
+scrape_progress.json
+conversations_tree.json
+
+# Cache directories
+.cache/
+.npm/
+.yarn/
