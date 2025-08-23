@@ -11,6 +11,52 @@
     <script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/reactflow@11.10.4/dist/style.css" />
     <style>
+        :root {
+            /* Light theme colors */
+            --bg-primary: #f5f5f5;
+            --bg-secondary: white;
+            --bg-tertiary: #fafafa;
+            --border-color: #e0e0e0;
+            --border-light: #f0f0f0;
+            --text-primary: #333;
+            --text-secondary: #666;
+            --text-tertiary: #888;
+            --accent-color: #007acc;
+            --accent-hover: #005a99;
+            --shadow: rgba(0,0,0,0.1);
+            --human-bg: #e3f2fd;
+            --human-border: #2196f3;
+            --assistant-bg: #e8f5e8;
+            --assistant-border: #4caf50;
+            --search-highlight: #ffeb3b;
+            --hover-bg: #f8f8f8;
+            --selected-bg: #e6f3ff;
+            --result-hover: #f0f8ff;
+        }
+        
+        [data-theme="dark"] {
+            /* Dark theme colors */
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #2d2d2d;
+            --bg-tertiary: #242424;
+            --border-color: #404040;
+            --border-light: #363636;
+            --text-primary: #ffffff;
+            --text-secondary: #cccccc;
+            --text-tertiary: #999999;
+            --accent-color: #4da6ff;
+            --accent-hover: #3399ff;
+            --shadow: rgba(0,0,0,0.3);
+            --human-bg: #1a3a5c;
+            --human-border: #4da6ff;
+            --assistant-bg: #1a3a1a;
+            --assistant-border: #66bb6a;
+            --search-highlight: #ffc107;
+            --hover-bg: #363636;
+            --selected-bg: #2a4a6b;
+            --result-hover: #2a3f5f;
+        }
+
         * {
             margin: 0;
             padding: 0;
@@ -19,9 +65,11 @@
         
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #f5f5f5;
+            background: var(--bg-primary);
+            color: var(--text-primary);
             height: 100vh;
             overflow: hidden;
+            transition: background-color 0.3s ease, color 0.3s ease;
         }
         
         .app {
@@ -31,25 +79,46 @@
         }
         
         .header {
-            background: white;
-            border-bottom: 1px solid #e0e0e0;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
             padding: 16px;
             display: flex;
             align-items: center;
             gap: 16px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 4px var(--shadow);
+            transition: background-color 0.3s ease, border-color 0.3s ease;
         }
         
         .file-input {
             padding: 8px 12px;
-            border: 2px dashed #ccc;
+            border: 2px dashed var(--border-color);
             border-radius: 8px;
             cursor: pointer;
             transition: border-color 0.2s;
+            color: var(--text-primary);
         }
         
         .file-input:hover {
-            border-color: #007acc;
+            border-color: var(--accent-color);
+        }
+        
+        .theme-toggle {
+            padding: 8px 12px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text-primary);
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .theme-toggle:hover {
+            background: var(--hover-bg);
+            border-color: var(--accent-color);
         }
         
         .search-container {
@@ -61,14 +130,20 @@
             width: 100%;
             padding: 12px 16px;
             font-size: 16px;
-            border: 2px solid #e0e0e0;
+            border: 2px solid var(--border-color);
             border-radius: 8px;
             outline: none;
             transition: border-color 0.2s;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
         }
         
         .search-input:focus {
-            border-color: #007acc;
+            border-color: var(--accent-color);
+        }
+        
+        .search-input::placeholder {
+            color: var(--text-secondary);
         }
         
         .search-stats {
@@ -76,7 +151,7 @@
             right: 16px;
             top: 50%;
             transform: translateY(-50%);
-            color: #666;
+            color: var(--text-secondary);
             font-size: 14px;
             pointer-events: none;
         }
@@ -89,54 +164,57 @@
 
         .conversation-list {
             width: 300px;
-            background: white;
-            border-right: 1px solid #e0e0e0;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
             overflow-y: auto;
+            transition: background-color 0.3s ease, border-color 0.3s ease;
         }
 
         .conversation-item {
             padding: 12px 16px;
-            border-bottom: 1px solid #f0f0f0;
+            border-bottom: 1px solid var(--border-light);
             cursor: pointer;
             transition: background-color 0.2s;
         }
 
         .conversation-item:hover {
-            background: #f8f8f8;
+            background: var(--hover-bg);
         }
 
         .conversation-item.selected {
-            background: #e6f3ff;
-            border-left: 4px solid #007acc;
+            background: var(--selected-bg);
+            border-left: 4px solid var(--accent-color);
         }
 
         .conversation-name {
             font-weight: 500;
             margin-bottom: 4px;
-            color: #333;
+            color: var(--text-primary);
         }
 
         .conversation-meta {
             font-size: 12px;
-            color: #666;
+            color: var(--text-secondary);
         }
         
         .tree-container {
             flex: 1;
             position: relative;
-            background: white;
+            background: var(--bg-secondary);
             width: 100%;
             height: 100%;
             overscroll-behavior: none;
+            transition: background-color 0.3s ease;
         }
         
         .sidebar {
             width: 400px;
-            background: white;
-            border-left: 1px solid #e0e0e0;
+            background: var(--bg-secondary);
+            border-left: 1px solid var(--border-color);
             display: flex;
             flex-direction: column;
             overflow: hidden;
+            transition: background-color 0.3s ease, border-color 0.3s ease;
         }
         
         .search-results {
@@ -147,43 +225,44 @@
         
         .search-result {
             padding: 12px;
-            border: 1px solid #e0e0e0;
+            border: 1px solid var(--border-color);
             border-radius: 8px;
             margin-bottom: 8px;
             cursor: pointer;
             transition: background-color 0.2s;
+            background: var(--bg-secondary);
         }
         
         .search-result:hover {
-            background: #f0f8ff;
+            background: var(--result-hover);
         }
         
         .search-result.active {
-            background: #e6f3ff;
-            border-color: #007acc;
+            background: var(--selected-bg);
+            border-color: var(--accent-color);
         }
         
         .result-sender {
             font-weight: bold;
-            color: #333;
+            color: var(--text-primary);
             margin-bottom: 4px;
         }
         
         .result-sender.human {
-            color: #0066cc;
+            color: var(--human-border);
         }
         
         .result-sender.assistant {
-            color: #008800;
+            color: var(--assistant-border);
         }
         
         .result-text {
-            color: #666;
+            color: var(--text-secondary);
             line-height: 1.4;
         }
 
         .jump-button {
-            background: #007acc;
+            background: var(--accent-color);
             color: white;
             border: none;
             padding: 4px 8px;
@@ -195,7 +274,7 @@
         }
 
         .jump-button:hover {
-            background: #005a99;
+            background: var(--accent-hover);
         }
 
         .result-header {
@@ -206,17 +285,19 @@
         }
         
         .highlight {
-            background: #ffeb3b;
+            background: var(--search-highlight);
             padding: 1px 2px;
             border-radius: 2px;
+            color: var(--text-primary);
         }
         
         .message-details {
-            border-top: 1px solid #e0e0e0;
+            border-top: 1px solid var(--border-color);
             padding: 16px;
-            background: #fafafa;
+            background: var(--bg-tertiary);
             max-height: 300px;
             overflow-y: auto;
+            transition: background-color 0.3s ease, border-color 0.3s ease;
         }
         
         .empty-state {
@@ -224,7 +305,7 @@
             align-items: center;
             justify-content: center;
             height: 100%;
-            color: #666;
+            color: var(--text-secondary);
             text-align: center;
             font-size: 18px;
         }
@@ -236,13 +317,13 @@
         }
         
         .react-flow__node.human {
-            background: #e3f2fd;
-            border-color: #2196f3;
+            background: var(--human-bg);
+            border-color: var(--human-border);
         }
         
         .react-flow__node.assistant {
-            background: #e8f5e8;
-            border-color: #4caf50;
+            background: var(--assistant-bg);
+            border-color: var(--assistant-border);
         }
         
         .react-flow__node.dimmed {
@@ -269,6 +350,50 @@
         .node-text {
             font-size: 14px;
             line-height: 1.3;
+        }
+
+        /* ReactFlow Controls styling for dark mode */
+        [data-theme="dark"] .react-flow__controls {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 2px 4px var(--shadow);
+        }
+
+        [data-theme="dark"] .react-flow__controls-button {
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            border: none;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        [data-theme="dark"] .react-flow__controls-button:hover {
+            background: var(--hover-bg);
+        }
+
+        [data-theme="dark"] .react-flow__controls-button:last-child {
+            border-bottom: none;
+        }
+
+        /* ReactFlow MiniMap styling for dark mode */
+        [data-theme="dark"] .react-flow__minimap {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+        }
+
+        [data-theme="dark"] .react-flow__minimap-mask {
+            fill: var(--bg-primary);
+            fill-opacity: 0.8;
+        }
+
+        /* ReactFlow Background styling for dark mode */
+        [data-theme="dark"] .react-flow__background {
+            background: var(--bg-secondary);
+        }
+
+        /* ReactFlow Panel styling for dark mode */
+        [data-theme="dark"] .react-flow__panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
         }
 
     </style>
@@ -310,16 +435,23 @@
 
         // Custom Node Component
         function MessageNode({ data }) {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            
             return React.createElement('div', {
                 className: 'node-content',
                 style: {
                     padding: '8px 12px',
                     maxWidth: '200px',
                     wordWrap: 'break-word',
-                    border: `2px solid ${data.sender === 'human' ? '#2196f3' : '#4caf50'}`,
-                    backgroundColor: data.sender === 'human' ? '#e3f2fd' : '#e8f5e8',
+                    border: `2px solid ${data.sender === 'human' ? 
+                        (isDark ? '#4da6ff' : '#2196f3') : 
+                        (isDark ? '#66bb6a' : '#4caf50')}`,
+                    backgroundColor: data.sender === 'human' ? 
+                        (isDark ? '#1a3a5c' : '#e3f2fd') : 
+                        (isDark ? '#1a3a1a' : '#e8f5e8'),
                     borderRadius: '8px',
-                    position: 'relative'
+                    position: 'relative',
+                    color: isDark ? '#ffffff' : '#333333'
                 }
             }, [
                 React.createElement(Handle, {
@@ -335,7 +467,9 @@
                         fontWeight: 'bold',
                         fontSize: '12px',
                         marginBottom: '4px',
-                        color: data.sender === 'human' ? '#1976d2' : '#388e3c'
+                        color: data.sender === 'human' ? 
+                            (isDark ? '#4da6ff' : '#1976d2') : 
+                            (isDark ? '#66bb6a' : '#388e3c')
                     }
                 }, data.sender === 'human' ? 'You' : 'Claude'),
                 React.createElement('div', {
@@ -426,8 +560,29 @@
             const [edges, setEdges, onEdgesChange] = useEdgesState([]);
             const [searchIndex, setSearchIndex] = useState(null);
             const [refreshTrigger, setRefreshTrigger] = useState(0);
+            const [isDarkMode, setIsDarkMode] = useState(() => {
+                // Check localStorage for saved theme preference, default to system preference
+                const savedTheme = localStorage.getItem('theme');
+                if (savedTheme) {
+                    return savedTheme === 'dark';
+                }
+                return window.matchMedia('(prefers-color-scheme: dark)').matches;
+            });
             const searchInputRef = useRef(null);
             const reactFlowInstanceRef = useRef(null);
+
+            // Theme toggle functionality
+            const toggleTheme = useCallback(() => {
+                const newTheme = !isDarkMode;
+                setIsDarkMode(newTheme);
+                localStorage.setItem('theme', newTheme ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-theme', newTheme ? 'dark' : 'light');
+            }, [isDarkMode]);
+
+            // Set initial theme
+            useEffect(() => {
+                document.documentElement.setAttribute('data-theme', isDarkMode ? 'dark' : 'light');
+            }, [isDarkMode]);
 
             const handleFileUpload = useCallback((event) => {
                 const file = event.target.files[0];
@@ -805,6 +960,14 @@
                                 Choose Claude Export JSON
                             </label>
                         </div>
+
+                        <button 
+                            className="theme-toggle" 
+                            onClick={toggleTheme}
+                            title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                        >
+                            {isDarkMode ? '☀️' : '🌙'} {isDarkMode ? 'Light' : 'Dark'}
+                        </button>
                         
                         {jsonData && (
                             <div className="search-container">
@@ -866,7 +1029,7 @@
                                     nodes={nodes}
                                     edges={edges}
                                     nodeTypes={nodeTypes}
-                                    onNodesChange={onNodesChange}
+                                    nodesDraggable={false}
                                     onEdgesChange={onEdgesChange}
                                     onNodeClick={handleNodeClick}
                                     onInit={(instance) => { reactFlowInstanceRef.current = instance; }}
@@ -887,8 +1050,8 @@
                                     <Background />
                                     <Controls />
                                     <MiniMap 
-                                        nodeColor="#999"
-                                        maskColor="rgba(255, 255, 255, 0.2)"
+                                        nodeColor={isDarkMode ? "#666" : "#999"}
+                                        maskColor={isDarkMode ? "rgba(26, 26, 26, 0.8)" : "rgba(255, 255, 255, 0.2)"}
                                     />
                                 </ReactFlow>
                             ) : (
